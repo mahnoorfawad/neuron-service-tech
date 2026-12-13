@@ -36,7 +36,9 @@ TOKEN_TTL_HOURS = int(os.getenv("TOKEN_TTL_HOURS", "168"))
 
 _db_url = os.getenv("DATABASE_URL", "").strip()
 if not _db_url:
-    data_dir = Path(os.getenv("DATA_DIR", BASE_DIR / "data"))
+    # Serverless hosts (Vercel) only allow writes to /tmp. Set DATABASE_URL there for real persistence.
+    default_dir = "/tmp/nst" if os.getenv("VERCEL") else BASE_DIR / "data"
+    data_dir = Path(os.getenv("DATA_DIR", default_dir))
     data_dir.mkdir(parents=True, exist_ok=True)
     _db_url = f"sqlite:///{(data_dir / 'nst.db').as_posix()}"
 # Managed Postgres providers hand out postgres:// URLs; SQLAlchemy + psycopg 3 wants this form.

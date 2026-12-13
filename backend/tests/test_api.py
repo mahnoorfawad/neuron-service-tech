@@ -139,3 +139,14 @@ def test_settings_update(client):
     r = client.put("/api/admin/settings", headers=a, json={"assistant_name": "Luna"})
     assert r.json()["assistant_name"] == "Luna"
     assert client.get("/api/public/config").json()["assistant_name"] == "Luna"
+
+
+def test_index_refreshes_after_change_in_another_process(client):
+    from app.db import Chunk, Document, SessionLocal
+    with SessionLocal() as s:  # write directly, bypassing ingest(), like another instance would
+        s.add(Document(filename="spa.txt", size_bytes=10,
+                       chunks=[Chunk(idx=0, text="The sauna opens daily at 7 AM.")]))
+        s.commit()
+        assert all(h.filename != "spa.txt" for h in rag.index.search("sauna"))
+        rag.index.ensure_fresh(s)
+    assert rag.index.search("sauna")[0].filename == "spa.txt"

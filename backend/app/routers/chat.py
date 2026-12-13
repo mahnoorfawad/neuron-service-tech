@@ -8,6 +8,7 @@ from sqlalchemy.orm import Session
 
 from .. import assistant, llm
 from ..db import Conversation, Message, SessionLocal, User, get_db, utcnow
+from ..rag import index
 from ..security import get_current_user
 
 router = APIRouter(prefix="/api", tags=["chat"])
@@ -93,6 +94,7 @@ def chat(body: ChatIn, user: User = Depends(get_current_user), db: Session = Dep
     db.commit()
     conv_id, conv_title = conv.id, conv.title
     settings = assistant.get_settings(db)
+    index.ensure_fresh(db)
 
     def generate():
         answer, sources, failed = "", [], False

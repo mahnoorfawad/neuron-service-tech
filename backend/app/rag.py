@@ -12,7 +12,7 @@ from collections import Counter
 from dataclasses import dataclass
 
 from pypdf import PdfReader
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from .db import Chunk, Document
@@ -111,8 +111,19 @@ class BM25Index:
         self._docs: list[tuple[int, str, str, Counter, int]] = []
         self._idf: dict[str, float] = {}
         self._avgdl = 0.0
+        self._fp: tuple | None = None
+
+    @staticmethod
+    def _fingerprint(db: Session) -> tuple:
+        return tuple(db.execute(select(func.count(Chunk.id), func.max(Chunk.id))).one())
+
+    def ensure_fresh(self, db: Session) -> None:
+        """Rebuild if the knowledge base changed in another process (serverless / multi-worker)."""
+        if self._fingerprint(db) != self._fp:
+            self.rebuild(db)
 
     def rebuild(self, db: Session) -> None:
+        fp = self._fingerprint(db)
         rows = db.execute(
             select(Chunk.id, Document.filename, Chunk.text).join(Document)
         ).all()
@@ -126,7 +137,7 @@ class BM25Index:
         idf = {t: math.log(1 + (n - f + 0.5) / (f + 0.5)) for t, f in df.items()}
         avgdl = (sum(d[4] for d in docs) / n) if n else 0.0
         with self._lock:
-            self._docs, self._idf, self._avgdl = docs, idf, avgdl
+            self._docs, self._idf, self._avgdl, self._fp = docs, idf, avgdl, fp
 
     @property
     def size(self) -> int:

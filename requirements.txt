@@ -1,0 +1,10 @@
+# Used by Vercel (it reads requirements.txt at the repo root). Keep in sync with backend/requirements.txt.
+fastapi>=0.115,<1
+uvicorn[standard]>=0.30
+sqlalchemy>=2.0.36
+psycopg[binary]>=3.2
+bcrypt>=4.2
+pyjwt>=2.9
+pypdf>=5.0
+httpx>=0.27
+python-multipart>=0.0.12

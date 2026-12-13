@@ -71,7 +71,25 @@ docker run -p 8000:8000 -e LLM_PROVIDER=ollama -e LLM_BASE_URL=http://host.docke
   -e ADMIN_EMAIL=admin@example.com -e ADMIN_PASSWORD=change-me-please neuron-service-tech
 ```
 
-## Deploy (Render, free)
+## Deploy (Vercel + Neon, free, no card)
+
+The site and API run on Vercel. Data is stored in a Neon Postgres database. Both free plans need no payment details.
+
+1. **Database:** sign up at [neon.tech](https://neon.tech) with GitHub and create a project. Copy its **connection string** (`postgresql://…`).
+2. **App:** sign up at [vercel.com](https://vercel.com) with GitHub. Choose **Add New → Project**, import this repo, and leave the build settings alone ([`vercel.json`](vercel.json) handles them).
+3. Under **Environment Variables**, add:
+   - `DATABASE_URL`: the Neon connection string
+   - `GROQ_API_KEY`
+   - `ADMIN_EMAIL`
+   - `ADMIN_PASSWORD`
+   - `SECRET_KEY`: a long random string
+4. Click **Deploy**.
+
+`DATABASE_URL` is required on Vercel. Without it the app falls back to SQLite in `/tmp`, which each serverless instance has separately and loses often.
+
+## Deploy (Render)
+
+Note: Render asks for a card to use Blueprints. Creating a **New → Web Service** (runtime Docker, instance type Free) by hand may avoid that.
 
 1. Fork or push this repo to GitHub.
 2. In Render, choose **New → Blueprint**, pick the repo, and Render reads [`render.yaml`](render.yaml).

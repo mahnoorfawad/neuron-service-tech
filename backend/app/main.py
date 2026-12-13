@@ -1,7 +1,9 @@
 import logging
+import threading
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Request
+from sqlalchemy.exc import IntegrityError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
@@ -16,30 +18,48 @@ logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s: %(messag
 log = logging.getLogger("nst")
 
 
-def _bootstrap() -> None:
-    Base.metadata.create_all(engine)
-    with SessionLocal() as db:
-        if config.ADMIN_EMAIL and config.ADMIN_PASSWORD:
-            admin_user = db.query(User).filter(User.email == config.ADMIN_EMAIL).first()
-            if admin_user is None:
-                db.add(User(email=config.ADMIN_EMAIL, first_name="Host",
-                            password_hash=hash_password(config.ADMIN_PASSWORD), role="admin"))
-                db.commit()
-                log.info("Created admin account %s", config.ADMIN_EMAIL)
-            elif admin_user.role != "admin":
-                admin_user.role = "admin"
-                db.commit()
-        elif not db.query(User).filter(User.role == "admin").first():
-            log.warning("No admin exists. Set ADMIN_EMAIL and ADMIN_PASSWORD to create one.")
+_boot_lock = threading.Lock()
+_booted = False
 
-        if config.SEED_DEMO and db.query(Document).count() == 0 and config.SEED_DIR.is_dir():
-            for path in sorted(config.SEED_DIR.iterdir()):
-                if path.suffix.lower() in {".pdf", ".txt", ".md"}:
-                    ingest(db, path.name, path.read_bytes())
-                    log.info("Seeded demo document %s", path.name)
-        index.rebuild(db)
+
+def _bootstrap() -> None:
+    """Create tables, the admin account and demo content. Idempotent, and safe if several
+    processes start at once (serverless), because unique constraints make the losers roll back."""
+    global _booted
+    with _boot_lock:
+        if _booted:
+            return
+        Base.metadata.create_all(engine)
+        with SessionLocal() as db:
+            try:
+                _seed(db)
+            except IntegrityError:
+                db.rollback()  # another instance seeded concurrently
+            index.rebuild(db)
+        _booted = True
     log.info("Knowledge base: %d chunks indexed. LLM: %s / %s",
              index.size, config.LLM_PROVIDER, config.LLM_MODEL)
+
+
+def _seed(db) -> None:
+    if config.ADMIN_EMAIL and config.ADMIN_PASSWORD:
+        admin_user = db.query(User).filter(User.email == config.ADMIN_EMAIL).first()
+        if admin_user is None:
+            db.add(User(email=config.ADMIN_EMAIL, first_name="Host",
+                        password_hash=hash_password(config.ADMIN_PASSWORD), role="admin"))
+            db.commit()
+            log.info("Created admin account %s", config.ADMIN_EMAIL)
+        elif admin_user.role != "admin":
+            admin_user.role = "admin"
+            db.commit()
+    elif not db.query(User).filter(User.role == "admin").first():
+        log.warning("No admin exists. Set ADMIN_EMAIL and ADMIN_PASSWORD to create one.")
+
+    if config.SEED_DEMO and db.query(Document).count() == 0 and config.SEED_DIR.is_dir():
+        for path in sorted(config.SEED_DIR.iterdir()):
+            if path.suffix.lower() in {".pdf", ".txt", ".md"}:
+                ingest(db, path.name, path.read_bytes())
+                log.info("Seeded demo document %s", path.name)
 
 
 @asynccontextmanager
@@ -58,6 +78,15 @@ app = FastAPI(
 if config.CORS_ORIGINS:
     app.add_middleware(CORSMiddleware, allow_origins=config.CORS_ORIGINS,
                        allow_methods=["*"], allow_headers=["*"])
+
+@app.middleware("http")
+async def _ensure_bootstrapped(request: Request, call_next):
+    # Serverless runtimes may skip the lifespan hook; bootstrap on the first request instead.
+    if not _booted:
+        from starlette.concurrency import run_in_threadpool
+        await run_in_threadpool(_bootstrap)
+    return await call_next(request)
+
 
 app.include_router(auth.router)
 app.include_router(chat.router)
