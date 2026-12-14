@@ -2,6 +2,8 @@
 
 **A 24/7 support assistant that answers guest questions from your own documents, and tells you what it couldn't answer.**
 
+📄 **Thesis:** [Read the project thesis (Google Docs)](https://docs.google.com/document/d/1X1hBNRJgiy6AmKZxVfVExkqBJCNZtjqS/edit?usp=sharing&ouid=110177576804533433394&rtpof=true&sd=true)
+
 Upload a guest guide, house rules or an FAQ, and guests can ask *"what's the Wi-Fi password?"* or *"¿se permiten mascotas?"* at any hour. Every answer is grounded in your documents and shows its source. Questions the documents don't cover are logged as **knowledge gaps** for the admin.
 
 The demo tenant is **Villa Santa Teresa**, a holiday villa in Costa Rica. Its guest guide is seeded automatically.
